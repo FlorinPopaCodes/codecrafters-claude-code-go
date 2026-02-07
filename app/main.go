@@ -79,24 +79,24 @@ func main() {
 		panic("No choices in response")
 	}
 
-	if resp.Choices[0].Message.ToolCalls[0].Function.Name == "Read" {
-		fmt.Fprintf(os.Stderr, resp.Choices[0].Message.ToolCalls[0].Function.Arguments)
-
-		var arguments struct {
-			FilePath string `json:"file_path"`
-		}
-
-		err := json.Unmarshal([]byte(resp.Choices[0].Message.ToolCalls[0].Function.Arguments), &arguments)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		}
-		dat, err := os.ReadFile(arguments.FilePath)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		}
-		fmt.Fprintln(os.Stdout, string(dat))
+	if len(resp.Choices[0].Message.ToolCalls) == 0 {
+		fmt.Fprintln(os.Stdout, resp.Choices[0].Message.Content)
 	} else {
-		fmt.Print(resp.Choices[0].Message.Content)
+		if resp.Choices[0].Message.ToolCalls[0].Function.Name == "Read" {
+			var arguments struct {
+				FilePath string `json:"file_path"`
+			}
+
+			err := json.Unmarshal([]byte(resp.Choices[0].Message.ToolCalls[0].Function.Arguments), &arguments)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			}
+			dat, err := os.ReadFile(arguments.FilePath)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			}
+			fmt.Fprintln(os.Stdout, string(dat))
+		}
 	}
 
 }
