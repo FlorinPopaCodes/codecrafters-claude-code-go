@@ -17,9 +17,9 @@ func main() {
 	flag.StringVar(&prompt, "p", "", "Prompt to send to LLM")
 	flag.Parse()
 
-	if prompt == "" {
-		prompt = "What is the content of apple.py? Print exact file contents without backticks."
-	}
+	//if prompt == "" {
+	//	prompt = "What is the content of apple.py? Print exact file contents without backticks."
+	//}
 	if prompt == "" {
 		panic("Prompt must not be empty")
 	}
@@ -95,6 +95,8 @@ func main() {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		}
 		fmt.Fprintln(os.Stdout, string(dat))
+	} else {
+		fmt.Print(resp.Choices[0].Message.Content)
 	}
 
 }
