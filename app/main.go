@@ -10,7 +10,6 @@ import (
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/shared"
-	"github.com/openai/openai-go/v3/shared/constant"
 )
 
 func main() {
@@ -91,30 +90,7 @@ func main() {
 
 			break
 		} else {
-
-			responseMessages := []openai.ChatCompletionMessageParamUnion{
-				{
-					OfAssistant: &openai.ChatCompletionAssistantMessageParam{
-						Content: openai.ChatCompletionAssistantMessageParamContentUnion{
-							OfString: openai.String(resp.Choices[0].Message.Content),
-						},
-						ToolCalls: []openai.ChatCompletionMessageToolCallUnionParam{
-							{
-								OfFunction: &openai.ChatCompletionMessageFunctionToolCallParam{
-									ID: resp.Choices[0].Message.ToolCalls[0].ID,
-									Function: openai.ChatCompletionMessageFunctionToolCallFunctionParam{
-										Arguments: resp.Choices[0].Message.ToolCalls[0].Function.Arguments,
-										Name:      resp.Choices[0].Message.ToolCalls[0].Function.Name,
-									},
-									Type: constant.Function(resp.Choices[0].Message.ToolCalls[0].Type),
-								},
-							},
-						},
-					},
-				},
-			}
-
-			messages = append(messages, responseMessages...)
+			messages = append(messages, resp.Choices[0].Message.ToParam())
 
 			if resp.Choices[0].Message.ToolCalls[0].Function.Name == "Read" {
 				var arguments struct {
@@ -126,23 +102,12 @@ func main() {
 					fmt.Fprintf(os.Stderr, "error: %v\n", err)
 				}
 
-				dat, err := os.ReadFile(arguments.FilePath)
+				result, err := os.ReadFile(arguments.FilePath)
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "error: %v\n", err)
 				}
 
-				toolMessages := []openai.ChatCompletionMessageParamUnion{
-					{
-						OfTool: &openai.ChatCompletionToolMessageParam{
-							Content: openai.ChatCompletionToolMessageParamContentUnion{
-								OfString: openai.String(string(dat)),
-							},
-							ToolCallID: resp.Choices[0].Message.ToolCalls[0].ID,
-						},
-					},
-				}
-
-				messages = append(messages, toolMessages...)
+				messages = append(messages, openai.ToolMessage(string(result), resp.Choices[0].Message.ToolCalls[0].ID))
 			}
 		}
 	}
