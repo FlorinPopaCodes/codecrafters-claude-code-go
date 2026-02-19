@@ -18,9 +18,6 @@ func main() {
 	flag.StringVar(&prompt, "p", "", "Prompt to send to LLM")
 	flag.Parse()
 
-	//if prompt == "" {
-	//	prompt = "What is the content of apple.py? Print exact file contents without backticks."
-	//}
 	if prompt == "" {
 		panic("Prompt must not be empty")
 	}
@@ -66,7 +63,6 @@ func main() {
 				},
 				Type: "function",
 			},
-			OfCustom: nil,
 		},
 		{
 			OfFunction: &openai.ChatCompletionFunctionToolParam{
@@ -90,7 +86,6 @@ func main() {
 				},
 				Type: "function",
 			},
-			OfCustom: nil,
 		},
 		{
 			OfFunction: &openai.ChatCompletionFunctionToolParam{
@@ -110,7 +105,6 @@ func main() {
 				},
 				Type: "function",
 			},
-			OfCustom: nil,
 		},
 	}
 
@@ -134,62 +128,77 @@ func main() {
 
 		if len(resp.Choices[0].Message.ToolCalls) == 0 {
 			fmt.Fprintln(os.Stdout, resp.Choices[0].Message.Content)
-
 			break
-		} else {
-			messages = append(messages, resp.Choices[0].Message.ToParam())
-
-			if resp.Choices[0].Message.ToolCalls[0].Function.Name == "Read" {
-				var arguments struct {
-					FilePath string `json:"file_path"`
-				}
-
-				err := json.Unmarshal([]byte(resp.Choices[0].Message.ToolCalls[0].Function.Arguments), &arguments)
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "error: %v\n", err)
-				}
-
-				result, err := os.ReadFile(arguments.FilePath)
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "error: %v\n", err)
-				}
-
-				messages = append(messages, openai.ToolMessage(string(result), resp.Choices[0].Message.ToolCalls[0].ID))
-			} else if resp.Choices[0].Message.ToolCalls[0].Function.Name == "Write" {
-				var arguments struct {
-					FilePath string `json:"file_path"`
-					Content  string `json:"content"`
-				}
-
-				err := json.Unmarshal([]byte(resp.Choices[0].Message.ToolCalls[0].Function.Arguments), &arguments)
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "error: %v\n", err)
-				}
-
-				err = os.WriteFile(arguments.FilePath, []byte(arguments.Content), 0644)
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "error: %v\n", err)
-				}
-
-				messages = append(messages, openai.ToolMessage("File written successfully", resp.Choices[0].Message.ToolCalls[0].ID))
-			} else if resp.Choices[0].Message.ToolCalls[0].Function.Name == "RunBashCommand" {
-				var arguments struct {
-					Command string `json:"command"`
-				}
-
-				err := json.Unmarshal([]byte(resp.Choices[0].Message.ToolCalls[0].Function.Arguments), &arguments)
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "error: %v\n", err)
-				}
-
-				result, err := exec.Command("sh", "-c", arguments.Command).CombinedOutput()
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "error: %v\n", err)
-				}
-
-				messages = append(messages, openai.ToolMessage(string(result), resp.Choices[0].Message.ToolCalls[0].ID))
-			}
 		}
+
+		messages = append(messages, resp.Choices[0].Message.ToParam())
+		toolCall := resp.Choices[0].Message.ToolCalls[0]
+
+		var result string
+		switch toolCall.Function.Name {
+		case "Read":
+			result = handleRead(toolCall)
+		case "Write":
+			result = handleWrite(toolCall)
+		case "RunBashCommand":
+			result = handleBash(toolCall)
+		}
+
+		messages = append(messages, openai.ToolMessage(result, toolCall.ID))
 	}
 
+}
+
+func handleRead(toolCall openai.ChatCompletionMessageToolCallUnion) string {
+	var arguments struct {
+		FilePath string `json:"file_path"`
+	}
+
+	err := json.Unmarshal([]byte(toolCall.Function.Arguments), &arguments)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	}
+
+	result, err := os.ReadFile(arguments.FilePath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	}
+	return string(result)
+}
+
+func handleWrite(toolCall openai.ChatCompletionMessageToolCallUnion) string {
+	var arguments struct {
+		FilePath string `json:"file_path"`
+		Content  string `json:"content"`
+	}
+
+	err := json.Unmarshal([]byte(toolCall.Function.Arguments), &arguments)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	}
+
+	err = os.WriteFile(arguments.FilePath, []byte(arguments.Content), 0644)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	}
+
+	return "File written successfully"
+}
+
+func handleBash(toolCall openai.ChatCompletionMessageToolCallUnion) string {
+	var arguments struct {
+		Command string `json:"command"`
+	}
+
+	err := json.Unmarshal([]byte(toolCall.Function.Arguments), &arguments)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	}
+
+	result, err := exec.Command("sh", "-c", arguments.Command).CombinedOutput()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	}
+
+	return string(result)
 }
