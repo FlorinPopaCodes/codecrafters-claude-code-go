@@ -46,33 +46,59 @@ func main() {
 		},
 	}
 
+	tools := []openai.ChatCompletionToolUnionParam{
+		{
+			OfFunction: &openai.ChatCompletionFunctionToolParam{
+				Function: shared.FunctionDefinitionParam{
+					Name:        "Read",
+					Description: openai.String("Read and return the contents of a file"),
+					Parameters: openai.FunctionParameters{
+						"type":     "object",
+						"required": []string{"file_path"},
+						"properties": map[string]any{
+							"file_path": map[string]any{
+								"type":        "string",
+								"description": "The path to the file to read",
+							},
+						},
+					},
+				},
+				Type: "function",
+			},
+			OfCustom: nil,
+		},
+		{
+			OfFunction: &openai.ChatCompletionFunctionToolParam{
+				Function: shared.FunctionDefinitionParam{
+					Name:        "Write",
+					Description: openai.String("Write content to a file"),
+					Parameters: openai.FunctionParameters{
+						"type":     "object",
+						"required": []string{"file_path", "content"},
+						"properties": map[string]any{
+							"file_path": map[string]any{
+								"type":        "string",
+								"description": "The path of the file to write to",
+							},
+							"content": map[string]any{
+								"type":        "string",
+								"description": "The content to write to the file",
+							},
+						},
+					},
+				},
+				Type: "function",
+			},
+			OfCustom: nil,
+		},
+	}
+
 	for {
 		resp, err := client.Chat.Completions.New(context.Background(),
 			openai.ChatCompletionNewParams{
 				Model:    "anthropic/claude-haiku-4.5",
 				Messages: messages,
-				Tools: []openai.ChatCompletionToolUnionParam{
-					{
-						OfFunction: &openai.ChatCompletionFunctionToolParam{
-							Function: shared.FunctionDefinitionParam{
-								Name:        "Read",
-								Description: openai.String("Read and return the contents of a file"),
-								Parameters: openai.FunctionParameters{
-									"type":     "object",
-									"required": []string{"file_path"},
-									"properties": map[string]any{
-										"file_path": map[string]any{
-											"type":        "string",
-											"description": "The path to the file to read",
-										},
-									},
-								},
-							},
-							Type: "function",
-						},
-						OfCustom: nil,
-					},
-				},
+				Tools:    tools,
 			},
 		)
 
@@ -108,6 +134,23 @@ func main() {
 				}
 
 				messages = append(messages, openai.ToolMessage(string(result), resp.Choices[0].Message.ToolCalls[0].ID))
+			} else if resp.Choices[0].Message.ToolCalls[0].Function.Name == "Write" {
+				var arguments struct {
+					FilePath string `json:"file_path"`
+					Content  string `json:"content"`
+				}
+
+				err := json.Unmarshal([]byte(resp.Choices[0].Message.ToolCalls[0].Function.Arguments), &arguments)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "error: %v\n", err)
+				}
+
+				err = os.WriteFile(arguments.FilePath, []byte(arguments.Content), 0644)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "error: %v\n", err)
+				}
+
+				messages = append(messages, openai.ToolMessage("File written successfully", resp.Choices[0].Message.ToolCalls[0].ID))
 			}
 		}
 	}
